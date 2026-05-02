@@ -7,20 +7,21 @@ name = "subtle-filter"
 version = "0.1.0"
 description = "Production-oriented CT DICOM denoising pipeline for the Subtle Medical MLOps challenge."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11,<3.12"
 dependencies = [
-    "numpy>=1.23",
+    "numpy>=1.23,<2.3",
     "pydicom>=2.4",
     "PyYAML>=6.0",
-    "numba>=0.57",
+    "numba>=0.57,<0.62",
     "fastapi>=0.110",
+    "pydantic>=2,<3",
     "uvicorn>=0.27",
-    "typer>=0.9",
 ]
 
 [project.optional-dependencies]
 dev = [
     "build>=1.0",
+    "httpx>=0.27",
     "pytest>=7.0",
 ]
 

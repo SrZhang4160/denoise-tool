@@ -1,7 +1,5 @@
 """Shared core types for the denoising algorithm."""
 
-from __future__ import annotations
-
 from enum import Enum
 
 

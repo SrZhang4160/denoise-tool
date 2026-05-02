@@ -1,7 +1,5 @@
 """In-memory job records and status tracking."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import datetime, timezone
@@ -60,3 +58,7 @@ class JobStore:
                 setattr(record, key, value)
             record.updated_at = datetime.now(timezone.utc)
             return record
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._jobs)

@@ -1,15 +1,26 @@
 """Background worker for queued DICOM processing jobs."""
 
-from __future__ import annotations
-
 import logging
+from pathlib import Path
 from threading import Event, Thread
+from typing import Protocol
 
+from subtle_filter.config import FilterConfig
 from subtle_filter.pipeline import process_dicom_series
+from subtle_filter.pipeline.processor import ProcessingResult
 from subtle_filter.service.jobs import JobStatus, JobStore
 from subtle_filter.service.queue import JobQueue
 
 LOGGER = logging.getLogger(__name__)
+
+
+class Processor(Protocol):
+    def __call__(
+        self,
+        source_dir: str | Path,
+        dest_dir: str | Path,
+        config: FilterConfig | None = None,
+    ) -> ProcessingResult: ...
 
 
 class JobWorker:
@@ -19,9 +30,15 @@ class JobWorker:
     The queue/store boundary is the replacement point for Redis/Celery/RQ/SQS.
     """
 
-    def __init__(self, store: JobStore, queue: JobQueue) -> None:
+    def __init__(
+        self,
+        store: JobStore,
+        queue: JobQueue,
+        processor: Processor = process_dicom_series,
+    ) -> None:
         self._store = store
         self._queue = queue
+        self._processor = processor
         self._stop = Event()
         self._thread: Thread | None = None
 
@@ -33,16 +50,20 @@ class JobWorker:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=2)
 
     def _run(self) -> None:
         while not self._stop.is_set():
-            job_id = self._queue.get()
+            job_id = self._queue.get(timeout=0.1)
+            if job_id is None:
+                continue
             try:
                 record = self._store.get(job_id)
                 if record is None:
                     continue
                 self._store.update(job_id, status=JobStatus.RUNNING)
-                result = process_dicom_series(
+                result = self._processor(
                     record.source_dir,
                     record.dest_dir,
                     record.config,

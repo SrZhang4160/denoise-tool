@@ -1,8 +1,7 @@
 """Configuration loading and validation for filtering jobs."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
+import operator
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +18,13 @@ class FilterConfig:
     keep_fraction: float = 0.5
     backend: DenoiseBackend = DenoiseBackend.NUMBA
     processed_series_suffix: str = "DNE-ALRM denoised"
+
+    def __post_init__(self) -> None:
+        _coerce_window_shape(self.window_shape)
+        keep_fraction = float(self.keep_fraction)
+        if not 0 < keep_fraction <= 1:
+            raise ValueError("keep_fraction must be in the interval (0, 1]")
+        _coerce_backend(self.backend)
 
     @classmethod
     def from_mapping(cls, values: dict[str, Any] | None) -> "FilterConfig":
@@ -37,16 +43,16 @@ class FilterConfig:
         if unknown:
             raise ValueError(f"unknown config keys: {', '.join(unknown)}")
 
-        window_shape = tuple(values.get("window_shape", cls.window_shape))
-        if len(window_shape) != 3:
-            raise ValueError("window_shape must contain three values")
+        window_shape = _coerce_window_shape(
+            values.get("window_shape", cls.window_shape)
+        )
 
         keep_fraction = float(values.get("keep_fraction", cls.keep_fraction))
         if not 0 < keep_fraction <= 1:
             raise ValueError("keep_fraction must be in the interval (0, 1]")
 
         return cls(
-            window_shape=tuple(int(v) for v in window_shape),
+            window_shape=window_shape,
             keep_fraction=keep_fraction,
             backend=_coerce_backend(values.get("backend", cls.backend)),
             processed_series_suffix=str(
@@ -78,3 +84,19 @@ def _coerce_backend(value: DenoiseBackend | str) -> DenoiseBackend:
     if isinstance(value, DenoiseBackend):
         return value
     return DenoiseBackend(str(value))
+
+
+def _coerce_window_shape(value: Any) -> tuple[int, int, int]:
+    if isinstance(value, (str, bytes)):
+        raise ValueError("window_shape must contain three non-negative integer radii")
+    try:
+        if len(value) != 3:
+            raise ValueError("window_shape must contain three non-negative integer radii")
+        window_shape = tuple(operator.index(radius) for radius in value)
+    except TypeError as exc:
+        raise ValueError(
+            "window_shape must contain three non-negative integer radii"
+        ) from exc
+    if any(radius < 0 for radius in window_shape):
+        raise ValueError("window_shape radii must be non-negative")
+    return window_shape
